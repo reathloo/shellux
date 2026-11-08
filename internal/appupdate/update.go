@@ -24,10 +24,11 @@ import (
 )
 
 const (
-	DefaultReleaseBaseURL = "https://github.com/reathloo/shellux/releases/latest/download"
-	maxChecksumsBytes     = 1 << 20
-	maxArchiveBytes       = 64 << 20
-	checkInterval         = 24 * time.Hour
+	DefaultReleaseBaseURL   = "https://github.com/reathloo/shellux/releases/latest/download"
+	maxChecksumsBytes       = 1 << 20
+	maxArchiveBytes         = 64 << 20
+	maxExpandedArchiveBytes = 128 << 20
+	checkInterval           = 24 * time.Hour
 )
 
 var ErrNotDue = errors.New("automatic update check is not due")
@@ -255,6 +256,10 @@ func (c *Client) Install(ctx context.Context, release Release) error {
 }
 
 func releaseFiles(archive []byte) (map[string][]byte, error) {
+	return releaseFilesWithLimit(archive, maxExpandedArchiveBytes)
+}
+
+func releaseFilesWithLimit(archive []byte, expandedLimit int64) (map[string][]byte, error) {
 	gz, err := gzip.NewReader(bytes.NewReader(archive))
 	if err != nil {
 		return nil, fmt.Errorf("open release archive: %w", err)
@@ -263,6 +268,7 @@ func releaseFiles(archive []byte) (map[string][]byte, error) {
 	wanted := map[string]bool{"shellux": true, "shell/shellux.zsh": true, "shell/shellux.bash": true}
 	result := make(map[string][]byte, len(wanted))
 	reader := tar.NewReader(gz)
+	var expandedTotal int64
 	for count := 0; ; count++ {
 		if count > 1000 {
 			return nil, fmt.Errorf("release archive contains too many files")
@@ -281,6 +287,10 @@ func releaseFiles(archive []byte) (map[string][]byte, error) {
 		if header.Size < 0 || header.Size > maxArchiveBytes {
 			return nil, fmt.Errorf("release archive contains oversized file %q", clean)
 		}
+		if header.Size > expandedLimit-expandedTotal {
+			return nil, fmt.Errorf("release archive exceeds expanded size limit")
+		}
+		expandedTotal += header.Size
 		if !wanted[clean] {
 			continue
 		}

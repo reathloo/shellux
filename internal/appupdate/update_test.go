@@ -169,6 +169,16 @@ func TestOversizedIgnoredArchiveEntryIsRejected(t *testing.T) {
 	}
 }
 
+func TestCumulativeExpandedArchiveSizeIsLimited(t *testing.T) {
+	archive := testArchive(t, map[string]string{
+		"one.txt": "123456",
+		"two.txt": "789012",
+	})
+	if _, err := releaseFilesWithLimit(archive, 10); err == nil {
+		t.Fatal("cumulatively oversized archive was accepted")
+	}
+}
+
 func TestFutureCheckTimestampDoesNotDisableUpdates(t *testing.T) {
 	now := time.Date(2026, 11, 3, 12, 0, 0, 0, time.UTC)
 	statePath := filepath.Join(t.TempDir(), "update.json")
