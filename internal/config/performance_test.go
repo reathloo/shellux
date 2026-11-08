@@ -5,6 +5,15 @@ import (
 	"testing"
 )
 
+var benchmarkConfig Config
+
+func BenchmarkDefault(b *testing.B) {
+	b.ReportAllocs()
+	for b.Loop() {
+		benchmarkConfig = Default()
+	}
+}
+
 func BenchmarkValidateThemes(b *testing.B) {
 	c := Default()
 	c.Themes = make(map[string]SavedTheme, 20)

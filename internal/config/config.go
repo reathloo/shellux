@@ -17,6 +17,12 @@ import (
 
 var baseAnimations = []string{"shelluxdefault"}
 
+const (
+	defaultAnimation  = "shelluxdefault"
+	defaultStyle      = "shelluxdefault"
+	defaultBackground = "#000000"
+)
+
 // styles contains the public command names. luxury is stored as dark-luxury
 // for compatibility with existing configuration files.
 var baseStyles = []string{"luxury", "neon", "aurora", "rainbow", "shelluxdefault"}
@@ -38,7 +44,7 @@ type ThemeInfo struct {
 }
 
 func availableThemes() map[string]SavedTheme {
-	result := map[string]SavedTheme{"shelluxdefault": {Animation: "shelluxdefault", Style: "shelluxdefault", Background: "#000000"}}
+	result := map[string]SavedTheme{"shelluxdefault": {Animation: defaultAnimation, Style: defaultStyle, Background: defaultBackground}}
 	for _, e := range themepack.Entries() {
 		result[e.Name] = SavedTheme{Animation: e.Name, Style: e.Name, Background: e.Background}
 	}
@@ -68,12 +74,11 @@ type Config struct {
 }
 
 func Default() Config {
-	base := availableThemes()["shelluxdefault"]
 	return Config{
 		Language:         "auto",
-		Background:       base.Background,
-		Animation:        base.Animation,
-		Style:            base.Style,
+		Background:       defaultBackground,
+		Animation:        defaultAnimation,
+		Style:            defaultStyle,
 		RefreshInterval:  "1s",
 		AutomaticUpdates: true,
 		ProfileSelection: "manual",
