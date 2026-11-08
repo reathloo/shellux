@@ -293,7 +293,8 @@ func permissionProblems() ([]permissionTarget, bool, error) {
 		if target.directory != info.IsDir() {
 			continue
 		}
-		if info.Mode().Perm()&target.needed != target.needed {
+		permissions := info.Mode().Perm()
+		if permissions&target.needed != target.needed || permissions&0022 != 0 {
 			problems = append(problems, target)
 			if !ownedByUser(info) {
 				repairable = false
@@ -315,7 +316,7 @@ func scanPermissions() Check {
 		for _, target := range problems {
 			paths = append(paths, target.path)
 		}
-		check.State, check.Detail, check.Repairable = "warning", "Insufficient owner permissions: "+strings.Join(paths, ", "), repairable
+		check.State, check.Detail, check.Repairable = "warning", "Unsafe permissions: "+strings.Join(paths, ", "), repairable
 	}
 	return check
 }
@@ -339,7 +340,8 @@ func repairPermissions(ctx context.Context) error {
 		if info.Mode()&os.ModeSymlink != 0 || !ownedByUser(info) {
 			return fmt.Errorf("permissions changed while checking %s", target.path)
 		}
-		if err := os.Chmod(target.path, info.Mode().Perm()|target.needed); err != nil {
+		permissions := (info.Mode().Perm() | target.needed) &^ 0022
+		if err := os.Chmod(target.path, permissions); err != nil {
 			return err
 		}
 	}

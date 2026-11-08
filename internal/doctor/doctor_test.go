@@ -107,7 +107,7 @@ func TestCorruptInstalledThemeIsDetected(t *testing.T) {
 	}
 }
 
-func TestPermissionRepairStaysOnOwnedShelluxFile(t *testing.T) {
+func TestPermissionRepairAddsOwnerAccessAndRemovesUnsafeWrites(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
 	path, err := config.DefaultPath()
@@ -120,15 +120,23 @@ func TestPermissionRepairStaysOnOwnedShelluxFile(t *testing.T) {
 	if err := os.WriteFile(path, []byte("{}"), 0400); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.Chmod(path, 0466); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(filepath.Dir(path), 0577); err != nil {
+		t.Fatal(err)
+	}
 	if check := scanPermissions(); check.State != "warning" || !check.Repairable {
 		t.Fatalf("permissions = %+v", check)
 	}
 	if err := repairPermissions(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	info, err := os.Stat(path)
-	if err != nil || info.Mode().Perm()&0600 != 0600 {
-		t.Fatalf("permissions not repaired: %v %v", info, err)
+	for _, repairedPath := range []string{path, filepath.Dir(path)} {
+		info, err := os.Stat(repairedPath)
+		if err != nil || info.Mode().Perm()&0600 != 0600 || info.Mode().Perm()&0022 != 0 {
+			t.Fatalf("permissions not repaired for %s: %v %v", repairedPath, info, err)
+		}
 	}
 }
 
