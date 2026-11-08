@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/reathloo/shellux/internal/config"
+	"github.com/reathloo/shellux/internal/doctor"
 	"github.com/reathloo/shellux/internal/render"
 	"github.com/reathloo/shellux/internal/systeminfo"
 	"github.com/reathloo/shellux/internal/theme"
@@ -65,20 +66,32 @@ func TestDoctorReport(t *testing.T) {
 	t.Setenv("SHELLUX_DIAG_SHELL", "zsh")
 	t.Setenv("SHELLUX_DIAG_ENABLED", "1")
 	t.Setenv("SHELLUX_DIAG_WATCH", "1")
+	checks := []doctor.Check{
+		{Key: doctor.Integration, State: "ok", Detail: "integration current"},
+		{Key: doctor.Themes, State: "ok", Detail: "themes valid"},
+		{Key: doctor.Permissions, State: "ok", Detail: "permissions safe"},
+		{Key: doctor.Watchers, State: "ok", Detail: "no orphaned watchers"},
+	}
 	var output bytes.Buffer
-	if !doctorReport(&output) || !strings.Contains(output.String(), "Renderer:    OK") {
+	if !doctorReport(&output, checks) || !strings.Contains(output.String(), "Renderer:    OK") || !strings.Contains(output.String(), "Themes:      OK") {
 		t.Fatalf("doctorReport() = %q, want healthy renderer", output.String())
 	}
 	t.Setenv("SHELLUX_DIAG_WATCH", "paused")
 	output.Reset()
-	if !doctorReport(&output) || !strings.Contains(output.String(), "Renderer:    paused") {
+	if !doctorReport(&output, checks) || !strings.Contains(output.String(), "Renderer:    paused") {
 		t.Fatalf("doctorReport() = %q, want intentional pause", output.String())
 	}
 	t.Setenv("SHELLUX_DIAG_ENABLED", "0")
 	t.Setenv("SHELLUX_DIAG_WATCH", "0")
 	output.Reset()
-	if !doctorReport(&output) || !strings.Contains(output.String(), "Header:      off") {
+	if !doctorReport(&output, checks) || !strings.Contains(output.String(), "Header:      off") {
 		t.Fatalf("doctorReport() = %q, want intentionally disabled header", output.String())
+	}
+	warningChecks := append([]doctor.Check(nil), checks...)
+	warningChecks[2] = doctor.Check{Key: doctor.Permissions, State: "warning", Detail: "unsafe permissions", Repairable: true}
+	output.Reset()
+	if doctorReport(&output, warningChecks) || !strings.Contains(output.String(), "Permissions: WARNING (unsafe permissions)") {
+		t.Fatalf("doctorReport() = %q, want scanner warning and failed status", output.String())
 	}
 	path := filepath.Join(directory, "shellux", "config.json")
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
@@ -88,7 +101,7 @@ func TestDoctorReport(t *testing.T) {
 		t.Fatal(err)
 	}
 	output.Reset()
-	if doctorReport(&output) || !strings.Contains(output.String(), "Config:      ERROR") {
+	if doctorReport(&output, checks) || !strings.Contains(output.String(), "Config:      ERROR") {
 		t.Fatalf("doctorReport() = %q, want config error", output.String())
 	}
 }

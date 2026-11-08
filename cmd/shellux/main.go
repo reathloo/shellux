@@ -18,6 +18,7 @@ import (
 	"github.com/reathloo/shellux/internal/animation"
 	"github.com/reathloo/shellux/internal/appupdate"
 	"github.com/reathloo/shellux/internal/config"
+	"github.com/reathloo/shellux/internal/doctor"
 	"github.com/reathloo/shellux/internal/live"
 	"github.com/reathloo/shellux/internal/locale"
 	"github.com/reathloo/shellux/internal/playerui"
@@ -468,7 +469,7 @@ func runCommand(args []string) bool {
 		if len(args) != 1 {
 			commandUsage("shellux doctor")
 		}
-		if !doctor() {
+		if !runDoctor() {
 			os.Exit(1)
 		}
 		return true
@@ -696,11 +697,11 @@ func statusReport(settings config.Config, themes []config.ThemeInfo) string {
 		themeName, settings.Animation, config.DisplayStyle(settings.Style), config.DisplayBackground(settings.Background), settings.RefreshInterval, animationByName(settings.Animation).Interval())
 }
 
-func doctor() bool {
-	return doctorReport(os.Stdout)
+func runDoctor() bool {
+	return doctorReport(os.Stdout, doctor.Scan(context.Background()))
 }
 
-func doctorReport(out io.Writer) bool {
+func doctorReport(out io.Writer, checks []doctor.Check) bool {
 	ok := true
 	if executable, err := os.Executable(); err == nil {
 		fmt.Fprintf(out, "Binary:      OK (%s)\n", executable)
@@ -720,6 +721,13 @@ func doctorReport(out io.Writer) bool {
 	} else {
 		fmt.Fprintf(out, "Config:      OK (%s)\n", path)
 	}
+	for _, check := range checks {
+		state := strings.ToUpper(check.State)
+		fmt.Fprintf(out, "%-12s %s (%s)\n", doctorCheckLabel(check.Key)+":", state, check.Detail)
+		if check.State != "ok" {
+			ok = false
+		}
+	}
 	shell := os.Getenv("SHELLUX_DIAG_SHELL")
 	if shell != "zsh" && shell != "bash" {
 		fmt.Fprintln(out, "Integration: not detected; source shell/shellux.zsh or shell/shellux.bash")
@@ -737,6 +745,21 @@ func doctorReport(out io.Writer) bool {
 		ok = false
 	}
 	return ok
+}
+
+func doctorCheckLabel(key string) string {
+	switch key {
+	case doctor.Integration:
+		return "Files"
+	case doctor.Themes:
+		return "Themes"
+	case doctor.Permissions:
+		return "Permissions"
+	case doctor.Watchers:
+		return "Watchers"
+	default:
+		return key
+	}
 }
 
 func commandUsage(usage string) {
