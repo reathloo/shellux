@@ -22,6 +22,22 @@ func TestEmbeddedIntegrationVersionMatchesScripts(t *testing.T) {
 	}
 }
 
+func TestScanIncludesAllHealthChecks(t *testing.T) {
+	directory := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(directory, "config"))
+	t.Setenv("XDG_DATA_HOME", filepath.Join(directory, "data"))
+
+	checks := Scan(context.Background())
+	if len(checks) != 4 {
+		t.Fatalf("check count = %d, want 4", len(checks))
+	}
+	for index, key := range []string{Integration, Themes, Permissions, Watchers} {
+		if checks[index].Key != key {
+			t.Fatalf("check %d = %q, want %q", index, checks[index].Key, key)
+		}
+	}
+}
+
 func TestIntegrationRepairOnlyReplacesInstalledRegularFiles(t *testing.T) {
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
 	files, err := integrationFiles()

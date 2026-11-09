@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -103,6 +104,34 @@ func TestDoctorReport(t *testing.T) {
 	output.Reset()
 	if doctorReport(&output, checks) || !strings.Contains(output.String(), "Config:      ERROR") {
 		t.Fatalf("doctorReport() = %q, want config error", output.String())
+	}
+}
+
+func TestDoctorCommandIncludesHealthScanWarnings(t *testing.T) {
+	binary := filepath.Join(t.TempDir(), "shellux")
+	build := exec.Command("go", "build", "-o", binary, ".")
+	if output, err := build.CombinedOutput(); err != nil {
+		t.Fatalf("build command: %v\n%s", err, output)
+	}
+
+	directory := t.TempDir()
+	command := exec.Command(binary, "doctor")
+	command.Env = append(os.Environ(),
+		"XDG_CONFIG_HOME="+filepath.Join(directory, "config"),
+		"XDG_DATA_HOME="+filepath.Join(directory, "data"),
+		"SHELLUX_DIAG_SHELL=zsh",
+		"SHELLUX_DIAG_ENABLED=1",
+		"SHELLUX_DIAG_WATCH=1",
+	)
+	output, err := command.CombinedOutput()
+	exitError, exited := err.(*exec.ExitError)
+	if !exited || exitError.ExitCode() != 1 {
+		t.Fatalf("doctor exit = %v, want 1:\n%s", err, output)
+	}
+	for _, label := range []string{"Files:       WARNING", "Themes:", "Permissions:", "Watchers:"} {
+		if !strings.Contains(string(output), label) {
+			t.Fatalf("doctor output missing %q:\n%s", label, output)
+		}
 	}
 }
 
