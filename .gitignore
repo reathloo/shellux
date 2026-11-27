@@ -23,3 +23,6 @@
 # Temporary files
 /tmp/
 /coverage/
+
+# Local code knowledge graph
+/graphify-out/
