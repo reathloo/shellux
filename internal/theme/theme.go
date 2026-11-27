@@ -61,6 +61,11 @@ func Focus() Theme {
 	return newTheme(white, white, muted, false)
 }
 
+// Clock pairs the large clock face with a cool palette on a dark blue background.
+func Clock() Theme {
+	return newTheme(ansi.RGBColor{R: 151, G: 195, B: 214}, ansi.RGBColor{R: 222, G: 245, B: 255}, ansi.RGBColor{R: 96, G: 143, B: 168}, false)
+}
+
 // Adaptive uses the terminal's own foreground and background colors, so the
 // compact renderer stays legible in both light and dark terminal profiles.
 func Adaptive() Theme {
@@ -90,6 +95,8 @@ func ByName(name string) (Theme, error) {
 		return Rainbow(), nil
 	case "shelluxdefault":
 		return ShelluxDefault(), nil
+	case "clock":
+		return Clock(), nil
 	default:
 		if e, ok := themepack.Lookup(name); ok {
 			return newTheme(rgb(e.Style.Secondary), rgb(e.Style.Accent), rgb(e.Style.Muted), false), nil

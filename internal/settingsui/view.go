@@ -3,6 +3,7 @@ package settingsui
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
@@ -10,6 +11,7 @@ import (
 	"github.com/reathloo/shellux/internal/animation"
 	"github.com/reathloo/shellux/internal/config"
 	"github.com/reathloo/shellux/internal/locale"
+	"github.com/reathloo/shellux/internal/render"
 )
 
 var sections = []string{"Menu items", "Menu layouts", "Themes", "Appearance", "General", "Doctor"}
@@ -689,6 +691,9 @@ func (m *model) animationPreviewLines(width, height int) []string {
 		return result
 	}
 	frame := strings.Split(animation.Frame(m.previewAnimation, m.previewFrame), "\n")
+	if _, ok := m.previewAnimation.(animation.Clock); ok {
+		frame = strings.Split(render.Clock(time.Now()), "\n")
+	}
 	if len(frame) > height {
 		frame = frame[(len(frame)-height)/2:]
 	}

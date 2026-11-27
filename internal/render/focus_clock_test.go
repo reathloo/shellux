@@ -52,6 +52,34 @@ func TestFocusClockKeepsStaticCanvasAndDashboardPosition(t *testing.T) {
 	}
 }
 
+func TestClockShowsWallTimeWithoutDuplicateDashboardTime(t *testing.T) {
+	settings := config.Default()
+	if _, err := settings.ApplyTheme("clock"); err != nil {
+		t.Fatal(err)
+	}
+	first := Clock(time.Date(2026, time.November, 15, 9, 41, 0, 0, time.Local))
+	if first == Clock(time.Date(2026, time.November, 15, 9, 42, 0, 0, time.Local)) {
+		t.Fatal("clock did not change with the minute")
+	}
+	if first != Clock(time.Date(2026, time.November, 15, 9, 41, 59, 0, time.Local)) {
+		t.Fatal("clock changed within the same minute")
+	}
+	if len(strings.Split(first, "\n")) != focusClockHeight || ansi.StringWidth(strings.Split(first, "\n")[0]) != focusClockWidth {
+		t.Fatal("clock lost the Focus canvas")
+	}
+	if !strings.Contains(first, "38;2;222;245;255") {
+		t.Fatal("clock is missing its own highlight color")
+	}
+	now := time.Date(2026, time.November, 15, 9, 41, 0, 0, time.Local)
+	layout := NewHeaderLayoutWithConfig(systeminfo.Snapshot{Now: now}, first, theme.Clock(), settings)
+	if strings.Contains(ansi.Strip(layout.Dashboard[0]), "09:41:00") {
+		t.Fatal("dashboard repeats the large clock")
+	}
+	if !layout.FitTerminal(80, 40).Stacked() {
+		t.Fatal("clock did not use the Focus narrow layout")
+	}
+}
+
 func TestFocusClockSwitchesUnitsAtOneHour(t *testing.T) {
 	for _, tc := range []struct {
 		remaining time.Duration

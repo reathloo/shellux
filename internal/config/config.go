@@ -15,7 +15,7 @@ import (
 	"github.com/reathloo/shellux/internal/themepack"
 )
 
-var baseAnimations = []string{"shelluxdefault"}
+var baseAnimations = []string{"shelluxdefault", "clock"}
 
 const (
 	defaultAnimation  = "shelluxdefault"
@@ -25,7 +25,7 @@ const (
 
 // styles contains the public command names. luxury is stored as dark-luxury
 // for compatibility with existing configuration files.
-var baseStyles = []string{"luxury", "neon", "aurora", "rainbow", "shelluxdefault"}
+var baseStyles = []string{"luxury", "neon", "aurora", "rainbow", "shelluxdefault", "clock"}
 
 // SavedTheme combines an animation, dashboard style and terminal background.
 type SavedTheme struct {
@@ -44,7 +44,10 @@ type ThemeInfo struct {
 }
 
 func availableThemes() map[string]SavedTheme {
-	result := map[string]SavedTheme{"shelluxdefault": {Animation: defaultAnimation, Style: defaultStyle, Background: defaultBackground}}
+	result := map[string]SavedTheme{
+		"shelluxdefault": {Animation: defaultAnimation, Style: defaultStyle, Background: defaultBackground},
+		"clock":          {Animation: "clock", Style: "clock", Background: "#081522"},
+	}
 	for _, e := range themepack.Entries() {
 		result[e.Name] = SavedTheme{Animation: e.Name, Style: e.Name, Background: e.Background}
 	}

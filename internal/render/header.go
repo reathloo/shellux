@@ -304,7 +304,7 @@ func NewHeaderLayoutWithConfig(snapshot systeminfo.Snapshot, eye string, colors 
 		eyeWidth = max(eyeWidth, visibleWidth(line))
 	}
 	dashboardColumn := eyeWidth + 6
-	dashboard := []string{dashboardTitle(colors, snapshot.Now, show("time"))}
+	dashboard := []string{dashboardTitle(colors, snapshot.Now, show("time") && settings.Animation != "clock")}
 	var playbackHits []playbackHit
 	if settings.RuntimeProfile == "snapshot" {
 		dashboard = []string{colors.Accent + "S H E L L U X  ·  SNAPSHOT" + colors.Reset,
@@ -355,7 +355,7 @@ func NewHeaderLayoutWithConfig(snapshot systeminfo.Snapshot, eye string, colors 
 		DashboardWidth:  dashboardLinesWidth(dashboard),
 		DashboardColumn: dashboardColumn,
 		colors:          colors,
-		focus:           settings.RuntimeProfile == "focus",
+		focus:           settings.RuntimeProfile == "focus" || settings.Animation == "clock",
 		MarqueeActive:   spotifyMarqueeActive(snapshot, settings),
 		playbackHits:    playbackHits,
 	}

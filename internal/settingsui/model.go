@@ -1074,6 +1074,8 @@ func (m *model) startAnimationPreview(name string) tea.Cmd {
 	m.previewAnimation = nil
 	if name == "shelluxdefault" {
 		m.previewAnimation = animation.ShelluxDefault{}
+	} else if name == "clock" {
+		m.previewAnimation = animation.Clock{}
 	} else if loaded, err := themepack.LoadName(name); err == nil {
 		m.previewAnimation = loaded
 	}

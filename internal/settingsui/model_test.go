@@ -704,6 +704,18 @@ func TestAnimationPreviewRunsInsideSelector(t *testing.T) {
 	}
 }
 
+func TestClockAnimationPreview(t *testing.T) {
+	m := newModel(config.Default(), func(config.Config) error { return nil })
+	m.modal = &dialog{field: "animation"}
+	if cmd := m.startAnimationPreview("clock"); cmd == nil {
+		t.Fatal("clock preview has no refresh tick")
+	}
+	lines := m.animationPreviewLines(54, 27)
+	if len(lines) != 27 || !strings.Contains(strings.Join(lines, "\n"), "38;2;222;245;255") {
+		t.Fatal("clock preview does not render the current clock")
+	}
+}
+
 func TestOwnThemeDialogsProtectAndDeferChanges(t *testing.T) {
 	m := newModel(config.Default(), func(config.Config) error { return nil })
 	m.section = themesSection

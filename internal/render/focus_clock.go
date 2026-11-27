@@ -36,6 +36,11 @@ var clockShades = [...]string{
 	"\x1b[38;2;174;186;198m", "\x1b[38;2;210;220;230m",
 }
 
+var timeClockShades = [...]string{
+	"", "\x1b[38;2;60;111;142m", "\x1b[38;2;91;154;184m",
+	"\x1b[38;2;151;204;224m", "\x1b[38;2;222;245;255m",
+}
+
 func focusClockText(remaining time.Duration) string {
 	if remaining < 0 {
 		remaining = 0
@@ -51,7 +56,15 @@ func focusClockText(remaining time.Duration) string {
 // FocusClock uses the reference's shaded ASCII digits on the standard 51x26
 // canvas. Below one hour it shows minutes and seconds, then hours and minutes.
 func FocusClock(remaining time.Duration) string {
-	clock := focusClockText(remaining)
+	return drawClock(focusClockText(remaining), clockShades)
+}
+
+// Clock shows the local wall time using the same canvas and font as Focus.
+func Clock(now time.Time) string {
+	return drawClock(now.Format("15:04"), timeClockShades)
+}
+
+func drawClock(clock string, shades [5]string) string {
 	var canvas [focusClockHeight][focusClockWidth]clockCell
 	place := func(x int, glyph [focusGlyphHeight]string) {
 		for row, line := range glyph {
@@ -91,7 +104,7 @@ func FocusClock(remaining time.Duration) string {
 				if cell.shade == 0 {
 					line.WriteString("\x1b[0m")
 				} else {
-					line.WriteString(clockShades[cell.shade])
+					line.WriteString(shades[cell.shade])
 				}
 				currentShade = cell.shade
 			}

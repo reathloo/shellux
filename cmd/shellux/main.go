@@ -108,6 +108,18 @@ func main() {
 	if !styleSet {
 		*styleName = settings.Style
 	}
+	settings.Animation = *animationName
+	baseSettings.Animation = *animationName
+	if animationSet {
+		if directory, err := os.Getwd(); err == nil {
+			if rows, columns, sizeErr := profileTerminalSize(); sizeErr == nil {
+				settings, runtimeMode = baseSettings.EffectiveTerminalConfig(directory, columns, rows)
+			} else {
+				settings = baseSettings.EffectiveProfile(directory)
+				runtimeMode = baseSettings.ResolvedTerminalMode(0, 0)
+			}
+		}
+	}
 	if !intervalSet {
 		*interval = settings.Interval()
 	}
@@ -116,7 +128,9 @@ func main() {
 		os.Exit(2)
 	}
 	var selectedAnimation animation.Animation = animation.ShelluxDefault{}
-	if *animationName != "shelluxdefault" {
+	if *animationName == "clock" {
+		selectedAnimation = animation.Clock{}
+	} else if *animationName != "shelluxdefault" {
 		if p, err := themepack.LoadName(*animationName); err == nil {
 			selectedAnimation = p
 		} else {
@@ -165,6 +179,8 @@ func main() {
 		eye = "•"
 	} else if settings.RuntimeProfile == "focus" {
 		eye = render.FocusClock(baseSettings.FocusRemaining(time.Now()))
+	} else if settings.Animation == "clock" {
+		eye = render.Clock(time.Now())
 	}
 	layout := render.NewHeaderLayoutWithConfig(snapshot, eye, selectedStyle, settings, locale.Resolve(settings.Language))
 	if *reserveHeader {
@@ -550,6 +566,8 @@ func handleDashboardMouse(column, row int) error {
 	} else if settings.RuntimeProfile == "focus" {
 		eye = render.FocusClock(settings.FocusRemaining(time.Now()))
 		colors = theme.Focus()
+	} else if settings.Animation == "clock" {
+		eye = render.Clock(time.Now())
 	}
 	layout := render.NewHeaderLayoutWithConfig(systeminfo.Snapshot{Playback: playback, Now: time.Now()}, eye, colors, settings, locale.Resolve(settings.Language)).FitTerminal(columns, rows)
 	target, hit := layout.PlaybackTargetAt(column, row)
@@ -830,6 +848,9 @@ func profileTerminalSize() (rows, columns int, err error) {
 }
 
 func animationByName(name string) animation.Animation {
+	if name == "clock" {
+		return animation.Clock{}
+	}
 	if name != "shelluxdefault" {
 		if p, err := themepack.LoadName(name); err == nil {
 			return p
@@ -874,7 +895,7 @@ func watchHeader(interval time.Duration, settings, baseSettings config.Config, i
 	}
 
 	frame := 0
-	lastFocusClock := ""
+	lastClock := ""
 	lastMarqueeStep := render.SpotifyMarqueeStep(time.Now())
 	lastDashboardWidth := 0
 	lastHoveredTitleColumn := 0
@@ -951,6 +972,8 @@ func watchHeader(interval time.Duration, settings, baseSettings config.Config, i
 			}
 		} else if settings.RuntimeProfile == "focus" {
 			eye = render.FocusClock(baseSettings.FocusRemaining(time.Now()))
+		} else if settings.Animation == "clock" {
+			eye = render.Clock(currentSnapshot.Now)
 		}
 		layout := render.NewHeaderLayoutWithConfig(currentSnapshot, eye, selectedStyle, settings, language)
 		if inPlace {
@@ -963,11 +986,14 @@ func watchHeader(interval time.Duration, settings, baseSettings config.Config, i
 		return layout
 	}
 	renderCompleteHeader := func(layout render.HeaderLayout) string {
-		if settings.RuntimeProfile == "focus" {
-			lastFocusClock = strings.Join(layout.Eye, "\n")
+		if settings.RuntimeProfile == "focus" || settings.Animation == "clock" {
+			lastClock = strings.Join(layout.Eye, "\n")
 		}
 		clearHeight := max(reservedHeight, layout.Height())
 		output := terminal.MaintainHeader(layout.Height()) + terminal.ClearRows(clearHeight)
+		if layout.Height() == 0 {
+			output += terminal.ReleaseHeader()
+		}
 		output += terminal.Region(layout.EyeRegion(), 1, 1, layout.EyeWidth)
 		output += headerGutter(layout)
 		if len(layout.Dashboard) > 0 {
@@ -1008,7 +1034,7 @@ func watchHeader(interval time.Duration, settings, baseSettings config.Config, i
 			return nil
 		},
 		AdvanceAnimation: func() {
-			if settings.RuntimeProfile != "snapshot" && settings.RuntimeProfile != "focus" {
+			if settings.RuntimeProfile != "snapshot" && settings.RuntimeProfile != "focus" && settings.Animation != "clock" {
 				frame++
 			}
 		},
@@ -1020,8 +1046,8 @@ func watchHeader(interval time.Duration, settings, baseSettings config.Config, i
 			lastMarqueeStep = render.SpotifyMarqueeStep(time.Now())
 			lastDashboardWidth = layout.DashboardWidth
 			lastHoveredTitleColumn = layout.HoveredTitleColumn
-			if settings.RuntimeProfile == "focus" {
-				lastFocusClock = strings.Join(layout.Eye, "\n")
+			if settings.RuntimeProfile == "focus" || settings.Animation == "clock" {
+				lastClock = strings.Join(layout.Eye, "\n")
 			}
 			reservedHeight = layout.Height()
 			if inPlace {
@@ -1047,13 +1073,13 @@ func watchHeader(interval time.Duration, settings, baseSettings config.Config, i
 			lastMarqueeStep = marqueeStep
 			hoverChanged := layout.HoveredTitleColumn != lastHoveredTitleColumn
 			lastHoveredTitleColumn = layout.HoveredTitleColumn
-			if settings.RuntimeProfile == "focus" {
+			if settings.RuntimeProfile == "focus" || settings.Animation == "clock" {
 				clock := strings.Join(layout.Eye, "\n")
-				eyeChanged := clock != lastFocusClock
+				eyeChanged := clock != lastClock
 				if !eyeChanged && !marqueeChanged && !hoverChanged {
 					return "", nil
 				}
-				lastFocusClock = clock
+				lastClock = clock
 				prefix := ""
 				if inPlace {
 					prefix = terminal.MaintainHeader(layout.Height())
@@ -1103,7 +1129,7 @@ func watchHeader(interval time.Duration, settings, baseSettings config.Config, i
 				prefix = terminal.MaintainHeader(layout.Height())
 			}
 			if layout.Stacked() {
-				lastFocusClock = strings.Join(layout.Eye, "\n")
+				lastClock = strings.Join(layout.Eye, "\n")
 				return prefix + terminal.Region(layout.EyeRegion(), 1, 1, layout.EyeWidth), nil
 			}
 			return prefix + headerGutter(layout) + dashboardRegion(layout), nil
