@@ -106,7 +106,7 @@ shellux settings
 | **Menu layouts** | Choose automatic/manual profiles and manage saved layouts. |
 | **Themes** | Preview, select, favorite, install, update, or uninstall themes. |
 | **Appearance** | Combine animations, styles, colors, and backgrounds. |
-| **General** | Select language, refresh behavior, automatic updates, or fully uninstall Shellux. |
+| **General** | Select terminal mode, language, refresh behavior, automatic updates, or fully uninstall Shellux. |
 | **Doctor** | Scan the local installation and offer safe repairs. |
 
 Shellux supports up to **11 visible menu slots**. Empty categories disappear.
@@ -117,6 +117,24 @@ keys to position it and `Enter` to finish.
 settings, downloaded themes, and update data after two confirmations. Existing
 terminal tabs stop rendering Shellux; open a new tab to finish with a clean
 shell session.
+
+## Terminal modes
+
+The default **Automatic** terminal mode keeps the full header in a normal,
+roomy terminal, switches to an adaptive compact header below 110 columns or 18
+rows, and hides the fixed header below 12 rows. Integrated terminals detected
+with `TERM_PROGRAM=vscode` (including VS Code-compatible editors), JetBrains'
+terminal marker, Zed, or Cursor start without a fixed header so editor output
+and light themes remain untouched.
+
+Choose **Full**, **Compact**, or **Off** under **Settings → General** to replace
+the automatic choice. For one terminal session, set `SHELLUX_MODE` to `full`,
+`compact`, `off`, or `auto`. Compact mode uses the terminal's own foreground
+and background colors; `shellux session resolve` prints the effective mode.
+
+Manually selected dashboard profiles remain full outside editor terminals,
+unless the terminal is shorter than 12 rows. `SHELLUX_MODE=full` is the explicit
+override when a full profile is wanted inside an editor.
 
 ## Profiles
 
@@ -223,6 +241,7 @@ permission repair never uses administrator privileges.
 | `shellux reload` | Restart the live header. |
 | `shellux off` / `shellux on` | Hide or restore the header in this tab. |
 | `shellux status` | Show theme and refresh settings. |
+| `shellux session resolve` | Show the effective terminal mode. |
 | `shellux doctor` | Check the local installation and renderer state. |
 | `shellux update [--check]` | Install or only check for a verified stable release. |
 | `shellux spotify` | Open keyboard-driven Spotify controls. |

@@ -30,7 +30,7 @@ if [[ "$1" == bash ]]; then
   PROMPT_COMMAND=(foreign_prompt_one foreign_prompt_two)
   shellux_integration_version=19
   source "shell/shellux.bash"
-  equal "$shellux_integration_version" 30 'existing Bash integration upgrades'
+  equal "$shellux_integration_version" 31 'existing Bash integration upgrades'
   eval "${PROMPT_COMMAND[0]}"
   equal "$shellux_previous_debug_trap" foreign_debug_hook 'existing Bash DEBUG hook is preserved'
   case "$(trap -p DEBUG)" in
@@ -54,7 +54,7 @@ if [[ "$1" == zsh ]]; then
   add-zsh-hook precmd foreign_precmd_hook
   shellux_integration_version=19
   source "shell/shellux.zsh"
-  equal "$shellux_integration_version" 30 'existing Zsh integration upgrades'
+  equal "$shellux_integration_version" 31 'existing Zsh integration upgrades'
   [[ " ${preexec_functions[*]} " == *' foreign_preexec_hook '* ]] || fail 'existing Zsh preexec hook was removed'
   [[ " ${precmd_functions[*]} " == *' foreign_precmd_hook '* ]] || fail 'existing Zsh precmd hook was removed'
 fi
@@ -62,6 +62,21 @@ fi
 # Use a counter instead of launching a renderer; termination is tested below.
 watch_starts=0
 shellux_start_watch() { watch_starts=$((watch_starts + 1)); }
+
+# Automatic runtime-off is not the same as a manual `shellux off`: commands
+# still work, but the integration must not reserve, clear or watch the viewport.
+shellux_resolve_runtime_mode() { shellux_runtime_mode=off; }
+shellux_runtime_mode=
+shellux_render_header=1
+shellux_output_mode=0
+shellux_command_paused=0
+shellux_prompt >/dev/null
+equal "$watch_starts" 0 'editor mode does not start a renderer'
+equal "$shellux_render_header" 1 'editor mode keeps a future redraw pending'
+shellux_before_command 'printf editor-safe' >/dev/null
+equal "$shellux_output_mode" 0 'editor mode does not take over command output'
+shellux_resolve_runtime_mode() { shellux_runtime_mode=full; }
+shellux_runtime_mode=full
 
 shellux_output_mode=1
 shellux_render_header=1

@@ -61,6 +61,17 @@ func Focus() Theme {
 	return newTheme(white, white, muted, false)
 }
 
+// Adaptive uses the terminal's own foreground and background colors, so the
+// compact renderer stays legible in both light and dark terminal profiles.
+func Adaptive() Theme {
+	return Theme{
+		Secondary: ansi.NewStyle().String(),
+		Accent:    ansi.NewStyle().Bold().String(),
+		Muted:     ansi.NewStyle().Faint().String(),
+		Reset:     ansi.ResetStyle,
+	}
+}
+
 // RainbowColors is shared by the header and the settings headings.
 func RainbowColors() []ansi.Color {
 	return []ansi.Color{ansi.IndexedColor(196), ansi.IndexedColor(214), ansi.IndexedColor(226), ansi.IndexedColor(46), ansi.IndexedColor(51), ansi.IndexedColor(27), ansi.IndexedColor(201)}

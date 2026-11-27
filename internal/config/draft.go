@@ -36,6 +36,8 @@ func (c *Config) ChangeAppearance(field, value string) error {
 	switch field {
 	case "language":
 		next.Language = normalizeName(value)
+	case "terminal-mode":
+		next.TerminalMode = normalizeName(value)
 	case "animation":
 		next.Animation = canonicalThemeName(value)
 	case "style":

@@ -54,6 +54,7 @@ func availableThemes() map[string]SavedTheme {
 // Config contains the user-facing Shellux settings.
 type Config struct {
 	Language               string                     `json:"language,omitempty"`
+	TerminalMode           string                     `json:"terminal_mode,omitempty"`
 	Background             string                     `json:"background,omitempty"`
 	Animation              string                     `json:"animation"`
 	Style                  string                     `json:"style"`
@@ -76,6 +77,7 @@ type Config struct {
 func Default() Config {
 	return Config{
 		Language:         "auto",
+		TerminalMode:     TerminalModeAuto,
 		Background:       defaultBackground,
 		Animation:        defaultAnimation,
 		Style:            defaultStyle,
@@ -468,6 +470,9 @@ func writeDefault(settings Config) (string, error) {
 }
 
 func (c Config) Validate() error {
+	if !ValidTerminalMode(c.TerminalMode) {
+		return fmt.Errorf("unknown terminal mode %q", c.TerminalMode)
+	}
 	if c.ProfileSelection != "manual" && c.ProfileSelection != "auto" {
 		return fmt.Errorf("unknown profile selection %q", c.ProfileSelection)
 	}

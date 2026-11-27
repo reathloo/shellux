@@ -52,6 +52,7 @@ func Run() (int, config.Config, error) {
 		return Failed, config.Config{}, err
 	}
 	m := newModel(session.Config, session.Save)
+	m.adaptiveColors = config.IntegratedTerminal() && session.Config.ResolvedTerminalMode(0, 0) != config.TerminalModeFull
 	restoreBackground := effectiveBackground(session.Config)
 	m.previewBackground = restoreBackground
 	defer func() {
@@ -96,8 +97,15 @@ func Run() (int, config.Config, error) {
 func effectiveBackground(c config.Config) string {
 	if directory, err := os.Getwd(); err == nil {
 		if width, height, err := term.GetSize(os.Stdout.Fd()); err == nil {
-			return c.EffectiveProfile(directory, width, height).Background
+			effective, mode := c.EffectiveTerminalConfig(directory, width, height)
+			if mode != config.TerminalModeFull {
+				return "default"
+			}
+			return effective.Background
 		}
+	}
+	if c.ResolvedTerminalMode(0, 0) != config.TerminalModeFull {
+		return "default"
 	}
 	return c.Background
 }
@@ -150,6 +158,7 @@ type animationPreviewTick struct{ generation int }
 type model struct {
 	original, draft         config.Config
 	previewBackground       string
+	adaptiveColors          bool
 	previewAnimation        animation.Animation
 	previewFrame            int
 	previewGeneration       int
@@ -663,6 +672,7 @@ func (m *model) buildRows() []row {
 		}
 		return []row{
 			{label: "Refresh interval", action: "interval", value: m.draft.RefreshInterval, description: "A positive Go duration, such as 1s, 500ms or 2.5s."},
+			{label: "Terminal mode", action: "terminal-mode", value: terminalModeName(m.draft.TerminalMode), description: "Automatic hides the fixed header in editor terminals and very small windows, uses Compact when space is limited, and Full otherwise."},
 			{label: "Language", action: "language", value: languageName(m.draft.Language), description: "Choose the dashboard and settings language. Automatic follows your system locale."},
 			{label: "Automatic updates", action: "automatic-updates", value: updates, description: "When a shell starts, check at most once a day and install verified stable releases and theme updates."},
 			{label: "Uninstall Shellux…", action: "uninstall-shellux", description: "Remove Shellux, its shell integration, settings, downloaded themes and update data from this user account."},
@@ -684,6 +694,19 @@ func backgroundName(background string, themes []config.ThemeInfo) string {
 		return "Profile color"
 	}
 	return name
+}
+
+func terminalModeName(mode string) string {
+	switch mode {
+	case config.TerminalModeFull:
+		return "Full header"
+	case config.TerminalModeCompact:
+		return "Compact and adaptive"
+	case config.TerminalModeOff:
+		return "Off"
+	default:
+		return "Automatic"
+	}
 }
 
 func (m *model) selectThemeRow(name string) {
@@ -854,10 +877,13 @@ func (m *model) activate() tea.Cmd {
 		return m.openInput("Save custom theme", "theme", "", "Name: a–z, 0–9 and hyphens, up to 32 characters")
 	case "interval":
 		return m.openInput("Refresh interval", "interval", m.draft.RefreshInterval, "1s or 500ms")
-	case "animation", "style", "background", "language":
+	case "animation", "style", "background", "language", "terminal-mode":
 		options := []choice{}
 		current := ""
 		switch r.action {
+		case "terminal-mode":
+			current = m.draft.TerminalMode
+			options = []choice{{label: "Automatic (recommended)", value: "auto"}, {label: "Full header", value: "full"}, {label: "Compact and adaptive", value: "compact"}, {label: "Off", value: "off"}}
 		case "language":
 			current = m.draft.Language
 			options = []choice{{label: "Automatic (system)", value: "auto"}, {label: "English", value: "en"}, {label: "Deutsch", value: "de"}}
@@ -961,6 +987,9 @@ func (m *model) updateDialog(msg tea.Msg) tea.Cmd {
 				d.error = ""
 				if d.field == "background" {
 					m.previewBackground = m.draft.Background
+					if m.adaptiveColors {
+						m.previewBackground = "default"
+					}
 				}
 				if d.field == "animation" || d.field == "style" || d.field == "background" {
 					d.applied = d.selected
@@ -1101,6 +1130,9 @@ func (m *model) confirmInput() bool {
 	}
 	if d.field == "background" {
 		m.previewBackground = m.draft.Background
+		if m.adaptiveColors {
+			m.previewBackground = "default"
+		}
 	}
 	m.modal = nil
 	return true

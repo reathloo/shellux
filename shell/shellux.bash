@@ -4,8 +4,8 @@
 # Define the alias before DEBUG is installed, so startup does not pause itself.
 alias shx='shellux reload'
 
-if ! declare -F shellux_prompt >/dev/null 2>&1 || (( ${shellux_integration_version:-0} < 30 )); then
-  shellux_integration_version=30
+if ! declare -F shellux_prompt >/dev/null 2>&1 || (( ${shellux_integration_version:-0} < 31 )); then
+  shellux_integration_version=31
   : "${shellux_enabled:=1}"
   : "${shellux_render_header:=1}"
   : "${shellux_clear_startup_scrollback:=1}"
@@ -19,6 +19,7 @@ if ! declare -F shellux_prompt >/dev/null 2>&1 || (( ${shellux_integration_versi
   shellux_prompt_histcmd=
   shellux_profile_dir=
   shellux_profile_active=
+  shellux_runtime_mode=
   shellux_watch_before_command=0
 
   shellux_set_title() {
@@ -27,8 +28,19 @@ if ! declare -F shellux_prompt >/dev/null 2>&1 || (( ${shellux_integration_versi
     printf '\033]0;Shellux\007'
   }
 
+  shellux_resolve_runtime_mode() {
+    local next_mode
+    next_mode=$(command "${SHELLUX_BIN:-shellux}" session resolve 2>/dev/null) || next_mode=full
+    case "$next_mode" in
+      full|compact|off) shellux_runtime_mode=$next_mode ;;
+      *) shellux_runtime_mode=full ;; # Compatibility with an older binary.
+    esac
+  }
+
   shellux_start_watch() {
     [[ -t 1 ]] || return 0
+    [[ -n "$shellux_runtime_mode" ]] || shellux_resolve_runtime_mode
+    [[ "$shellux_runtime_mode" != off ]] || return 0
     if [[ -n "$shellux_watch_pid" ]] && kill -0 "$shellux_watch_pid" 2>/dev/null; then
       return 0
     fi
@@ -45,6 +57,12 @@ if ! declare -F shellux_prompt >/dev/null 2>&1 || (( ${shellux_integration_versi
       shellux_command_started=
     fi
     (( shellux_enabled )) || return 0
+    [[ -n "$shellux_runtime_mode" ]] || shellux_resolve_runtime_mode
+    if [[ "$shellux_runtime_mode" == off ]]; then
+      shellux_render_header=1
+      shellux_stop_watch || return $?
+      return 0
+    fi
     if [[ -z "$shellux_profile_dir" ]]; then
       shellux_profile_dir=$PWD
       shellux_profile_active=$(command "${SHELLUX_BIN:-shellux}" profile resolve 2>/dev/null)
@@ -105,11 +123,19 @@ if ! declare -F shellux_prompt >/dev/null 2>&1 || (( ${shellux_integration_versi
       printf '%s\n' "shellux: header is off; run 'shellux on'" >&2
       return 1
     fi
+    shellux_resolve_runtime_mode
+    shellux_stop_watch || return $?
+    if [[ "$shellux_runtime_mode" == off ]]; then
+      shellux_render_header=1
+      shellux_output_mode=0
+      shellux_command_paused=0
+      printf '\033]111\007'
+      return 0
+    fi
     local shellux_next_profile="${1:-$(command "${SHELLUX_BIN:-shellux}" profile resolve 2>/dev/null)}"
     shellux_profile_active="$shellux_next_profile"
     shellux_profile_dir="$PWD"
     shellux_set_title
-    shellux_stop_watch || return $?
     # The renderer clears history only after it has drawn the new header.
     # Clearing it first makes some terminals retain one blank history line.
     shellux_render_header=1
@@ -133,7 +159,10 @@ if ! declare -F shellux_prompt >/dev/null 2>&1 || (( ${shellux_integration_versi
     printf '\033[r\033[H\033[2J'
   }
   shellux_on() {
-    (( shellux_enabled )) && return 0
+    [[ -n "$shellux_runtime_mode" ]] || shellux_resolve_runtime_mode
+    if (( shellux_enabled )) && [[ "$shellux_runtime_mode" != off ]]; then return 0; fi
+    if [[ "$shellux_runtime_mode" == off && -z "${SHELLUX_MODE:-}" ]]; then export SHELLUX_MODE=full; fi
+    shellux_runtime_mode=
     shellux_enabled=1
     shellux_reload && return 0
     local result=$?
@@ -151,6 +180,11 @@ if ! declare -F shellux_prompt >/dev/null 2>&1 || (( ${shellux_integration_versi
     fi
     if (( ! shellux_enabled )); then
       SHELLUX_DIAG_SHELL=bash SHELLUX_DIAG_ENABLED=0 SHELLUX_DIAG_WATCH=0 command "${SHELLUX_BIN:-shellux}" "$@"
+      return $?
+    fi
+    [[ -n "$shellux_runtime_mode" ]] || shellux_resolve_runtime_mode
+    if [[ "$shellux_runtime_mode" == off ]]; then
+      SHELLUX_DIAG_SHELL=bash SHELLUX_DIAG_ENABLED=1 SHELLUX_DIAG_WATCH=0 command "${SHELLUX_BIN:-shellux}" "$@"
       return $?
     fi
     shellux_stop_watch || return $?
@@ -256,6 +290,8 @@ if ! declare -F shellux_prompt >/dev/null 2>&1 || (( ${shellux_integration_versi
     fi
     [[ -t 1 ]] || return 0
     (( shellux_enabled )) || return 0
+    [[ -n "$shellux_runtime_mode" ]] || shellux_resolve_runtime_mode
+    [[ "$shellux_runtime_mode" != off ]] || return 0
     shellux_set_title
     shellux_watch_before_command=0
     shellux_last_command="$pending_command"
@@ -305,6 +341,20 @@ if ! declare -F shellux_prompt >/dev/null 2>&1 || (( ${shellux_integration_versi
     (( shellux_enabled )) || return 0
     # Help output and foreground applications own the viewport while paused.
     (( shellux_output_mode || shellux_command_paused )) && return 0
+    local previous_mode="$shellux_runtime_mode"
+    shellux_resolve_runtime_mode
+    if [[ "$shellux_runtime_mode" == off ]]; then
+      shellux_stop_watch || return $?
+      shellux_render_header=1
+      printf '\033]111\007'
+      return 0
+    fi
+    if [[ "$previous_mode" == off ]]; then
+      shellux_render_header=1
+      shellux_preserve_content=1
+      shellux_prompt
+      return 0
+    fi
     # Rebuild the visible header after the terminal has reflowed its grid.
     # This clears the viewport but leaves the terminal scrollback untouched.
     printf '\0337\033[H\033[2J\0338'

@@ -1,8 +1,8 @@
 # Shellux integration for Zsh.
 # Source this file from .zshrc after installing the shellux binary.
 
-if (( $+functions[shellux_prompt] == 0 || ${shellux_integration_version:-0} < 30 )); then
-  typeset -g shellux_integration_version=30
+if (( $+functions[shellux_prompt] == 0 || ${shellux_integration_version:-0} < 31 )); then
+  typeset -g shellux_integration_version=31
   typeset -g shellux_enabled="${shellux_enabled:-1}"
   typeset -g shellux_render_header="${shellux_render_header:-1}"
   typeset -g shellux_clear_startup_scrollback="${shellux_clear_startup_scrollback:-1}"
@@ -13,6 +13,7 @@ if (( $+functions[shellux_prompt] == 0 || ${shellux_integration_version:-0} < 30
   typeset -g shellux_command_started=""
   typeset -g shellux_profile_dir=""
   typeset -g shellux_profile_active=""
+  typeset -g shellux_runtime_mode=""
   typeset -g shellux_watch_before_command=0
   typeset -g shellux_hover_file="${shellux_hover_file:-}"
   typeset -g shellux_hover_column=0
@@ -24,8 +25,19 @@ if (( $+functions[shellux_prompt] == 0 || ${shellux_integration_version:-0} < 30
     printf '\033]0;Shellux\007'
   }
 
+  shellux_resolve_runtime_mode() {
+    local next_mode
+    next_mode=$(command "${SHELLUX_BIN:-shellux}" session resolve 2>/dev/null) || next_mode=full
+    case "$next_mode" in
+      full|compact|off) shellux_runtime_mode=$next_mode ;;
+      *) shellux_runtime_mode=full ;; # Compatibility with an older binary.
+    esac
+  }
+
   shellux_start_watch() {
     [[ -t 1 ]] || return 0
+    [[ -n "$shellux_runtime_mode" ]] || shellux_resolve_runtime_mode
+    [[ "$shellux_runtime_mode" != off ]] || return 0
     if [[ -n "$shellux_watch_pid" ]] && kill -0 "$shellux_watch_pid" 2>/dev/null; then
       return 0
     fi
@@ -47,6 +59,13 @@ if (( $+functions[shellux_prompt] == 0 || ${shellux_integration_version:-0} < 30
       shellux_command_started=""
     fi
     (( shellux_enabled )) || return 0
+    [[ -n "$shellux_runtime_mode" ]] || shellux_resolve_runtime_mode
+    if [[ "$shellux_runtime_mode" == off ]]; then
+      shellux_render_header=1
+      if [[ -n "$shellux_watch_pid" || -n "$shellux_hover_file" ]]; then shellux_mouse_stop; fi
+      shellux_stop_watch || return $?
+      return 0
+    fi
     if [[ -z "$shellux_profile_dir" ]]; then
       shellux_profile_dir=$PWD
       shellux_profile_active=$(command "${SHELLUX_BIN:-shellux}" profile resolve 2>/dev/null)
@@ -114,6 +133,7 @@ if (( $+functions[shellux_prompt] == 0 || ${shellux_integration_version:-0} < 30
   shellux_mouse_start() {
     [[ -t 1 ]] || return 0
     (( shellux_enabled && ! shellux_output_mode && ! shellux_command_paused )) || return 0
+    [[ "$shellux_runtime_mode" != off ]] || return 0
     # Mouse reports go to ZLE only while the dashboard is visible at the prompt.
     if [[ -n "$shellux_hover_file" ]]; then
       printf '\033[?1003h\033[?1006h' >/dev/tty
@@ -174,11 +194,19 @@ if (( $+functions[shellux_prompt] == 0 || ${shellux_integration_version:-0} < 30
       print -u2 "shellux: header is off; run 'shellux on'"
       return 1
     fi
+    shellux_resolve_runtime_mode
+    shellux_stop_watch || return $?
+    if [[ "$shellux_runtime_mode" == off ]]; then
+      shellux_render_header=1
+      shellux_output_mode=0
+      shellux_command_paused=0
+      printf '\033]111\007'
+      return 0
+    fi
     local shellux_next_profile="${1:-$(command "${SHELLUX_BIN:-shellux}" profile resolve 2>/dev/null)}"
     shellux_profile_active=$shellux_next_profile
     shellux_profile_dir=$PWD
     shellux_set_title
-    shellux_stop_watch || return $?
     # The renderer clears history only after it has drawn the new header.
     # Clearing it first makes some terminals retain one blank history line.
     shellux_render_header=1
@@ -203,7 +231,10 @@ if (( $+functions[shellux_prompt] == 0 || ${shellux_integration_version:-0} < 30
     printf '\033[r\033[H\033[2J'
   }
   shellux_on() {
-    (( shellux_enabled )) && return 0
+    [[ -n "$shellux_runtime_mode" ]] || shellux_resolve_runtime_mode
+    if (( shellux_enabled )) && [[ "$shellux_runtime_mode" != off ]]; then return 0; fi
+    if [[ "$shellux_runtime_mode" == off && -z "${SHELLUX_MODE:-}" ]]; then export SHELLUX_MODE=full; fi
+    shellux_runtime_mode=""
     shellux_enabled=1
     shellux_reload && return 0
     local result=$?
@@ -221,6 +252,11 @@ if (( $+functions[shellux_prompt] == 0 || ${shellux_integration_version:-0} < 30
     fi
     if (( ! shellux_enabled )); then
       SHELLUX_DIAG_SHELL=zsh SHELLUX_DIAG_ENABLED=0 SHELLUX_DIAG_WATCH=0 command "${SHELLUX_BIN:-shellux}" "$@"
+      return $?
+    fi
+    [[ -n "$shellux_runtime_mode" ]] || shellux_resolve_runtime_mode
+    if [[ "$shellux_runtime_mode" == off ]]; then
+      SHELLUX_DIAG_SHELL=zsh SHELLUX_DIAG_ENABLED=1 SHELLUX_DIAG_WATCH=0 command "${SHELLUX_BIN:-shellux}" "$@"
       return $?
     fi
     shellux_stop_watch || return $?
@@ -310,6 +346,8 @@ if (( $+functions[shellux_prompt] == 0 || ${shellux_integration_version:-0} < 30
     [[ -t 1 ]] || return 0
     (( shellux_enabled )) || return 0
     (( shellux_command_paused )) && return 0
+    [[ -n "$shellux_runtime_mode" ]] || shellux_resolve_runtime_mode
+    [[ "$shellux_runtime_mode" != off ]] || return 0
     shellux_set_title
     shellux_watch_before_command=0
     if [[ -n "$shellux_watch_pid" ]] && kill -0 "$shellux_watch_pid" 2>/dev/null; then
@@ -330,6 +368,23 @@ if (( $+functions[shellux_prompt] == 0 || ${shellux_integration_version:-0} < 30
     (( shellux_enabled )) || return 0
     # Help output and foreground applications own the viewport while paused.
     (( shellux_output_mode || shellux_command_paused )) && return 0
+    local previous_mode=$shellux_runtime_mode
+    shellux_resolve_runtime_mode
+    if [[ "$shellux_runtime_mode" == off ]]; then
+      shellux_mouse_stop
+      shellux_stop_watch || return $?
+      shellux_render_header=1
+      printf '\033]111\007'
+      zle reset-prompt 2>/dev/null || true
+      return 0
+    fi
+    if [[ "$previous_mode" == off ]]; then
+      shellux_render_header=1
+      shellux_preserve_content=1
+      shellux_prompt
+      zle reset-prompt 2>/dev/null || true
+      return 0
+    fi
     # Terminal.app may reflow its existing screen grid before sending WINCH.
     # Clear only the visible viewport, preserve the cursor, then ask the live
     # renderer to draw one fresh fixed header. Scrollback remains intact.

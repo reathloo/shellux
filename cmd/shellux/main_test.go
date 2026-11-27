@@ -31,7 +31,7 @@ func TestStatusReportNamesMatchingTheme(t *testing.T) {
 		{Name: "purplemonster", Animation: "purplemonster", Style: "purplemonster", Background: settings.Background},
 	}
 	report := statusReport(settings, themes)
-	for _, expected := range []string{"Theme match:     default", "Animation:       shelluxdefault", "Style:           shelluxdefault", "Metrics refresh: 1s", "Animation frame:"} {
+	for _, expected := range []string{"Theme match:     default", "Animation:       shelluxdefault", "Style:           shelluxdefault", "Terminal mode:   auto", "Metrics refresh: 1s", "Animation frame:"} {
 		if !strings.Contains(report, expected) {
 			t.Fatalf("statusReport() = %q, missing %q", report, expected)
 		}

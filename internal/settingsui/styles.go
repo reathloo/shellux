@@ -19,6 +19,13 @@ type uiStyles struct {
 }
 
 func (m *model) styles() uiStyles {
+	if m.adaptiveColors {
+		noColor := lipgloss.NoColor{}
+		return uiStyles{
+			accent: lipgloss.NewStyle().Bold(true), secondary: lipgloss.NewStyle(), muted: lipgloss.NewStyle().Faint(true),
+			normal: lipgloss.NewStyle(), focused: lipgloss.NewStyle().Reverse(true).Bold(true), border: noColor, cursor: noColor,
+		}
+	}
 	palette, err := theme.ByName(m.draft.Style)
 	if err != nil {
 		palette = theme.DarkLuxury()

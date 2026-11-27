@@ -137,6 +137,24 @@ def check(shell):
             command("shellux reload", b"RESOURCES")
             resize(70, 15, b" Shellux")
             command("printf 'ACTIVE=%s\\n' \"$(command \"$SHELLUX_BIN\" profile resolve)\"", b"ACTIVE=minimal")
+            editor_output = command(
+                "export TERM_PROGRAM=vscode; unset SHELLUX_MODE; shellux_runtime_mode=; "
+                "shellux reload; printf 'EDITOR_MODE=%s WATCH=%s\\n' "
+                "\"$(command \"$SHELLUX_BIN\" session resolve)\" \"$shellux_watch_pid\"",
+                b"EDITOR_MODE=off WATCH=",
+            )
+            assert b"\x1b]111\x07" in editor_output, (shell, "editor mode did not restore the terminal background")
+            assert b"\x1b]11;#123456\x07" not in editor_output, (shell, "editor mode forced the saved dark background")
+            normal_output = command("printf 'EDITOR_OUTPUT_VISIBLE\\n'", b"EDITOR_OUTPUT_VISIBLE")
+            assert b"EDITOR_OUTPUT_VISIBLE" in normal_output, (shell, "editor mode hid normal command output")
+            forced = command(
+                "export SHELLUX_MODE=full; shellux_runtime_mode=; shellux reload; "
+                "printf 'FORCED_MODE=%s WATCH=%s\\n' \"$(command \"$SHELLUX_BIN\" session resolve)\" \"$shellux_watch_pid\"",
+                b"FORCED_MODE=full WATCH=",
+            )
+            assert b"FORCED_MODE=full" in forced and b"\x1b]11;#123456\x07" in forced and b"Shellux" in forced, (
+                shell, "full override did not restore the themed header", forced[-1200:]
+            )
             print(shell + ": automatic profile PTY transitions passed")
         finally:
             try:

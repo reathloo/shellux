@@ -226,7 +226,7 @@ def check_shell(shell):
             output = close_ui(b"\x13", len(raw), before, 1)
             appearance = json.loads(config_path.read_bytes())
             assert (appearance["animation"], appearance["style"], appearance["background"]) == ("orb", "neon", "#123456")
-            assert b"\x1b]11;" in output, "saved background was not applied"
+            assert b"\x1b]111\x07" in output, "compact mode did not restore the terminal profile background"
             # A different background is visible in the open list, then Esc
             # discards the draft and restores the previously saved color.
             start, before = open_ui()
@@ -241,7 +241,7 @@ def check_shell(shell):
             wait_for(b"Discard unsaved changes?", preview_start)
             restored = close_ui(b"\x1b[C\r", len(raw), before, 0)
             exit_index = restored.index(b"\x1b[?1049l")
-            assert b"\x1b]11;#123456" in restored[exit_index:], "cancel did not restore the saved background"
+            assert b"\x1b]111\x07" in restored[exit_index:], "compact cancel did not restore the terminal profile background"
             assert json.loads(config_path.read_bytes())["background"] == "#123456"
             start, before = open_ui()
             theme_list = subprocess.check_output([BINARY, "themes"], env=test_env, text=True)

@@ -84,12 +84,14 @@ func main() {
 		os.Exit(2)
 	}
 	baseSettings := settings
+	runtimeMode := settings.ResolvedTerminalMode(0, 0)
 	if directory, err := os.Getwd(); err == nil {
 		rows, columns, sizeErr := profileTerminalSize()
 		if sizeErr == nil {
-			settings = settings.EffectiveProfile(directory, columns, rows)
+			settings, runtimeMode = settings.EffectiveTerminalConfig(directory, columns, rows)
 		} else {
 			settings = settings.EffectiveProfile(directory)
+			runtimeMode = settings.ResolvedTerminalMode(0, 0)
 		}
 	}
 	animationSet := false
@@ -136,6 +138,13 @@ func main() {
 	}
 	if settings.RuntimeProfile == "focus" {
 		selectedStyle = theme.Focus()
+	}
+	if runtimeMode == config.TerminalModeCompact || runtimeMode == config.TerminalModeOff {
+		selectedStyle = theme.Adaptive()
+		settings.Background = "default"
+	}
+	if runtimeMode == config.TerminalModeOff && (*watch || *reserveHeader) {
+		return
 	}
 
 	emitBackground(settings.Background)
@@ -260,6 +269,21 @@ func runCommand(args []string) bool {
 		}
 		fmt.Println(profile)
 		return true
+	case "session":
+		if len(args) != 2 || args[1] != "resolve" {
+			commandUsage("shellux session resolve")
+		}
+		settings, err := config.LoadDefault()
+		if err != nil {
+			commandError("resolve terminal session", err)
+		}
+		rows, columns, sizeErr := profileTerminalSize()
+		if sizeErr != nil {
+			fmt.Println(settings.ResolvedTerminalMode(0, 0))
+		} else {
+			fmt.Println(settings.ResolvedTerminalMode(columns, rows))
+		}
+		return true
 	case "settings":
 		if len(args) != 1 {
 			commandUsage("shellux settings (no additional arguments)")
@@ -269,10 +293,7 @@ func runCommand(args []string) bool {
 			fmt.Fprintf(os.Stderr, "shellux: settings: %v\n", err)
 		}
 		if code == settingsui.Saved {
-			if directory, err := os.Getwd(); err == nil {
-				settings = settings.EffectiveProfile(directory)
-			}
-			emitBackground(settings.Background)
+			emitSessionBackground(settings, settings.Background)
 		}
 		if code == settingsui.Uninstalled {
 			fmt.Println("shellux: uninstalled; open a new terminal tab to finish")
@@ -306,7 +327,7 @@ func runCommand(args []string) bool {
 		if err != nil {
 			commandError("set background", err)
 		}
-		applied := emitBackground(color)
+		applied := emitSessionBackground(selected, color)
 		fmt.Printf("shellux: background %s saved to %s\n", color, path)
 		if applied {
 			fmt.Println("shellux: color request sent to terminal; unsupported terminals ignore it")
@@ -381,7 +402,7 @@ func runCommand(args []string) bool {
 			if err != nil {
 				commandError("set theme", err)
 			}
-			emitBackground(selected.Background)
+			emitSessionBackground(selected, selected.Background)
 			fmt.Printf("shellux: theme %q saved (animation: %s, style: %s, background: %s) to %s\n", args[1], selected.Animation, config.DisplayStyle(selected.Style), selected.Background, path)
 			return true
 		default:
@@ -570,6 +591,17 @@ func emitBackground(color string) bool {
 	return true
 }
 
+func emitSessionBackground(settings config.Config, color string) bool {
+	mode := settings.ResolvedTerminalMode(0, 0)
+	if rows, columns, err := profileTerminalSize(); err == nil {
+		mode = settings.ResolvedTerminalMode(columns, rows)
+	}
+	if mode != config.TerminalModeFull {
+		color = "default"
+	}
+	return emitBackground(color)
+}
+
 func printMenu() {
 	settings, err := config.LoadDefault()
 	if err != nil {
@@ -612,6 +644,7 @@ const commandHelp = `Shellux commands:
   shellux off                     hide the header in this terminal tab
   shellux on                      restore the header in this terminal tab
   shellux status                  show current theme and refresh settings
+  shellux session resolve         show full, compact or off for this terminal
   shellux doctor                  check setup and renderer state
   shellux update                  install the latest verified stable release
   shellux update --check          check without installing
@@ -693,8 +726,12 @@ func statusReport(settings config.Config, themes []config.ThemeInfo) string {
 	if len(matching) > 0 {
 		themeName = strings.Join(matching, ", ")
 	}
-	return fmt.Sprintf("Theme match:     %s\nAnimation:       %s\nStyle:           %s\nBackground:      %s\nMetrics refresh: %s\nAnimation frame: %s\n",
-		themeName, settings.Animation, config.DisplayStyle(settings.Style), config.DisplayBackground(settings.Background), settings.RefreshInterval, animationByName(settings.Animation).Interval())
+	resolvedMode := settings.ResolvedTerminalMode(0, 0)
+	if rows, columns, err := profileTerminalSize(); err == nil {
+		resolvedMode = settings.ResolvedTerminalMode(columns, rows)
+	}
+	return fmt.Sprintf("Theme match:     %s\nAnimation:       %s\nStyle:           %s\nBackground:      %s\nTerminal mode:   %s (current: %s)\nMetrics refresh: %s\nAnimation frame: %s\n",
+		themeName, settings.Animation, config.DisplayStyle(settings.Style), config.DisplayBackground(settings.Background), settings.TerminalMode, resolvedMode, settings.RefreshInterval, animationByName(settings.Animation).Interval())
 }
 
 func runDoctor() bool {
@@ -815,6 +852,7 @@ func watchHeader(interval time.Duration, settings, baseSettings config.Config, i
 	visible := settings.Visible
 	metricsProfile := settings.RuntimeProfile
 	baseStyle, _ := theme.ByName(baseSettings.Style)
+	runtimeMode := config.TerminalModeFull
 	var profileMu sync.RWMutex
 	signalContext, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -856,9 +894,18 @@ func watchHeader(interval time.Duration, settings, baseSettings config.Config, i
 			columns = updatedColumns
 			if changed || !sizeInitialized {
 				previousProfile := settings.RuntimeProfile
-				settings = baseSettings.EffectiveProfile(directory, columns, rows)
+				previousMode := runtimeMode
+				settings, runtimeMode = baseSettings.EffectiveTerminalConfig(directory, columns, rows)
 				if previousProfile == "focus" && settings.RuntimeProfile != "focus" {
 					selectedStyle = baseStyle
+				}
+				if runtimeMode == config.TerminalModeCompact || runtimeMode == config.TerminalModeOff {
+					selectedStyle = theme.Adaptive()
+					settings.Background = "default"
+				} else if previousMode != runtimeMode {
+					selectedStyle = baseStyle
+				}
+				if previousMode != runtimeMode {
 					emitBackground(settings.Background)
 				}
 				profileMu.Lock()
@@ -886,6 +933,9 @@ func watchHeader(interval time.Duration, settings, baseSettings config.Config, i
 		return true
 	}
 	layoutForFrame := func() render.HeaderLayout {
+		if runtimeMode == config.TerminalModeOff {
+			return render.HeaderLayout{}
+		}
 		snapshotMu.RLock()
 		currentSnapshot := snapshot
 		snapshotMu.RUnlock()

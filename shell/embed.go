@@ -2,7 +2,7 @@ package shell
 
 import _ "embed"
 
-const IntegrationVersion = 30
+const IntegrationVersion = 31
 
 //go:embed shellux.zsh
 var Zsh []byte

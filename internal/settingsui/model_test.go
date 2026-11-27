@@ -104,6 +104,38 @@ func TestAutomaticUpdatesToggle(t *testing.T) {
 	t.Fatal("automatic update setting is missing")
 }
 
+func TestTerminalModeSelectionStaysInDraft(t *testing.T) {
+	original := config.Default()
+	m := newModel(original, func(config.Config) error { return nil })
+	m.section = generalSection
+	chooseRow(t, m, "terminal-mode", "")
+	press(m, "enter")
+	if m.modal == nil || m.modal.field != "terminal-mode" || len(m.modal.choices) != 4 {
+		t.Fatal("terminal mode selector did not open")
+	}
+	press(m, "down")
+	press(m, "enter")
+	if m.draft.TerminalMode != config.TerminalModeFull || m.original.TerminalMode != config.TerminalModeAuto {
+		t.Fatalf("terminal mode draft=%q original=%q", m.draft.TerminalMode, m.original.TerminalMode)
+	}
+	if !m.dirty() {
+		t.Fatal("terminal mode change was not tracked")
+	}
+}
+
+func TestIntegratedSettingsUseTerminalColors(t *testing.T) {
+	m := newModel(config.Default(), func(config.Config) error { return nil })
+	m.adaptiveColors = true
+	m.previewBackground = "default"
+	view := m.View()
+	if view.BackgroundColor != nil {
+		t.Fatalf("integrated settings forced background %v", view.BackgroundColor)
+	}
+	if got := m.styles().accent.GetForeground(); fmt.Sprint(got) != fmt.Sprint(lipgloss.NoColor{}) {
+		t.Fatalf("integrated settings forced accent color %v", got)
+	}
+}
+
 func TestShelluxUninstallRequiresTwoConfirmations(t *testing.T) {
 	m := newModel(config.Default(), func(config.Config) error { t.Fatal("uninstall must not save settings"); return nil })
 	m.section = generalSection
